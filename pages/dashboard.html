@@ -1243,8 +1243,8 @@ async function loadUserProfilePanel(currentUser, profile){
 }
 
 async function loadUserActivityHistory(uid){
-  const base='id,claimant_id,quantity,status,claimed_at,confirmed_at,ready_at,picked_up_at,completed_at,pickup_code,food_post_id,food_posts(food_name,unit,pickup_location,donor_id,profiles:donor_id(full_name))';
-  const queries=[window.sb.from('claims').select(base).eq('claimant_id',uid).order('claimed_at',{ascending:false}).limit(100)];
+  const base='id,claimant_id,quantity,status,claimed_at,confirmed_at,ready_at,picked_up_at,completed_at,food_post_id,food_posts(food_name,unit,pickup_location,donor_id,profiles:donor_id(full_name))';
+  const queries=[window.sb.from('claims').select(`${base},pickup_code`).eq('claimant_id',uid).order('claimed_at',{ascending:false}).limit(100)];
   queries.push(window.sb.from('claims').select(base.replace('food_posts(', 'food_posts!inner(')).eq('food_posts.donor_id',uid).order('claimed_at',{ascending:false}).limit(100));
   const results=await Promise.all(queries);
   const errors=results.map(r=>r.error).filter(Boolean);
@@ -1279,7 +1279,7 @@ function renderUserActivityHistory(filter='all'){
     const alreadyRated=ratings.some(r=>String(r.claim_id)===String(c.id)&&String(r.rated_user_id)===String(ratedUser));
     let actions='';
     if(c.status==='ready_for_pickup' && isDonor){
-      actions=`<div class="pickup-code-box"><span>Ask for code</span><strong>${escapeHtml(c.pickup_code||'------')}</strong></div><button class="btn btn-primary verify-pickup-btn" data-id="${escapeHtml(c.id)}" type="button">Verify pickup</button>`;
+      actions=`<form class="pickup-verify-form" data-id="${escapeHtml(c.id)}"><label for="pickupCode-${escapeHtml(c.id)}">Ask the recipient for their pickup code</label><div class="pickup-verify-controls"><input id="pickupCode-${escapeHtml(c.id)}" name="pickupCode" type="text" inputmode="text" autocomplete="one-time-code" maxlength="6" pattern="[A-Fa-f0-9]{6}" placeholder="6-character code" aria-label="Pickup code from recipient" required><button class="btn btn-primary" type="submit">Verify pickup</button></div></form>`;
     } else if(c.status==='picked_up' && isDonor){
       actions=`<button class="btn btn-primary complete-claim-btn" data-id="${escapeHtml(c.id)}" type="button">Complete rescue</button>`;
     } else if(c.status==='completed' && !alreadyRated && ratedUser){
@@ -1291,14 +1291,17 @@ function renderUserActivityHistory(filter='all'){
     if(['pending','confirmed','ready_for_pickup','picked_up','completed'].includes(c.status)) actions+=`<button class="btn btn-outline report-claim-btn" data-id="${escapeHtml(c.id)}" type="button">Report issue</button>`;
     return `<article class="activity-item"><div class="activity-main"><div class="activity-icon"><i data-feather="${isDonor?'package':'heart'}"></i></div><div><strong>${escapeHtml(post.food_name||'Food post')}</strong><p>${roleText} · ${escapeHtml(String(c.quantity))} ${escapeHtml(post.unit||'unit(s)')} · <span class="admin-badge-pill">${escapeHtml(c.status.replace(/_/g,' '))}</span></p><small>${escapeHtml(formatExpiry(c.claimed_at))}${post.pickup_location?' · '+escapeHtml(post.pickup_location):''}</small></div></div><div class="activity-actions">${actions||`<span class="admin-muted">${c.status==='completed'?'Completed':'In progress'}</span>`}</div></article>`;
   }).join('');
-  list.querySelectorAll('.verify-pickup-btn').forEach(btn=>btn.addEventListener('click',async()=>{
-    const code=prompt('Enter the pickup code shown by the recipient:');
-    if(!code)return;
-    btn.disabled=true;
-    const {error}=await safeRequest(()=>window.sb.rpc('update_claim_status',{p_claim_id:btn.dataset.id,p_status:'picked_up',p_pickup_code:code.trim()}));
-    if(error)showToast(error.message||'Pickup code could not be verified.');
+  list.querySelectorAll('.pickup-verify-form').forEach(form=>form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const input=form.elements.namedItem('pickupCode');
+    const code=input.value.trim().toUpperCase();
+    if(!/^[A-F0-9]{6}$/.test(code)){input.setCustomValidity('Enter the 6-character code shown by the recipient.');input.reportValidity();return;}
+    input.setCustomValidity('');
+    const button=form.querySelector('button[type="submit"]');
+    button.disabled=true;
+    const {error}=await safeRequest(()=>window.sb.rpc('update_claim_status',{p_claim_id:form.dataset.id,p_status:'picked_up',p_pickup_code:code}));
+    if(error){showToast(error.message||'Pickup code could not be verified.');button.disabled=false;}
     else {showToast('Pickup verified.');await loadUserActivityHistory(window.currentUserId);await loadUserDashboard(window.currentUser,window.dashboardProfile);}
-    btn.disabled=false;
   }));
   list.querySelectorAll('.complete-claim-btn').forEach(btn=>btn.addEventListener('click',async()=>{
     btn.disabled=true;

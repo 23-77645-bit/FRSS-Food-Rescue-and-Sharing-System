@@ -2638,7 +2638,7 @@ begin
     if p_status='confirmed' and v_old_status='pending' then
       perform public.create_notification(v_claim.claimant_id,v_claim.id,'claim_confirmed','Claim accepted','Your claim for '||v_post.food_name||' was accepted by the donor. Your pickup code is '||v_claim.pickup_code||'.');
     elsif p_status='ready_for_pickup' then
-      perform public.create_notification(v_post.donor_id,v_claim.id,'ready_for_pickup','Recipient is ready for pickup','The recipient marked the claim for '||v_post.food_name||' as ready for pickup. Ask for pickup code '||v_claim.pickup_code||' before handing over the food.');
+      perform public.create_notification(v_post.donor_id,v_claim.id,'ready_for_pickup','Recipient is ready for pickup','The recipient marked the claim for '||v_post.food_name||' as ready for pickup. Ask the recipient to show their pickup code before handing over the food.');
     elsif p_status='picked_up' then
       perform public.create_notification(v_claim.claimant_id,v_claim.id,'picked_up','Pickup recorded','Pickup for '||v_post.food_name||' has been recorded by the donor.');
     elsif p_status='completed' then

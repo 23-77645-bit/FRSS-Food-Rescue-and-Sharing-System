@@ -156,7 +156,7 @@ Run the API and RLS checks against the Supabase project configured in `js/config
 npm run test:backend
 ```
 
-Backend tests skip when Supabase cannot be reached. Set `REQUIRE_BACKEND=1` to make that a failure. To enable the authenticated checks, set `QA_EMAIL` and `QA_PASSWORD` to a disposable, confirmed, non-admin account. The suite checks its own profile and role permissions and should only be run against a test account. `SUPABASE_URL` and `SUPABASE_ANON_KEY` can override the project values. Use `LIVE=1` only when intentionally running browser tests against real Supabase instead of the default mock.
+Backend tests skip when Supabase cannot be reached. Set `REQUIRE_BACKEND=1` to make that a failure. The four authenticated checks need a disposable, confirmed, non-admin Supabase account. Copy `.env.test.example` to `.env.test`, then set `QA_EMAIL` and `QA_PASSWORD`; the test runner loads that file automatically. Shell and CI environment variables override `.env.test`. The suite checks the account's own profile and role permissions, so do not use an admin or personal account. `SUPABASE_URL` and `SUPABASE_ANON_KEY` can override the project values. Use `LIVE=1` only when intentionally running browser tests against real Supabase instead of the default mock.
 
 Run both desktop and mobile Chromium browser projects with:
 

@@ -17,9 +17,9 @@
   }
 
   async function loadActivity(uid){
-    const base='id,claimant_id,quantity,status,claimed_at,confirmed_at,ready_at,picked_up_at,completed_at,pickup_code,food_post_id,food_posts(food_name,unit,pickup_location,donor_id)';
+    const base='id,claimant_id,quantity,status,claimed_at,confirmed_at,ready_at,picked_up_at,completed_at,food_post_id,food_posts(food_name,unit,pickup_location,donor_id)';
     const [claims,donations]=await Promise.all([
-      window.sb.from('claims').select(base).eq('claimant_id',uid).order('claimed_at',{ascending:false}).limit(100),
+      window.sb.from('claims').select(`${base},pickup_code`).eq('claimant_id',uid).order('claimed_at',{ascending:false}).limit(100),
       window.sb.from('claims').select(base.replace('food_posts(', 'food_posts!inner(')).eq('food_posts.donor_id',uid).order('claimed_at',{ascending:false}).limit(100)
     ]);
     if(claims.error||donations.error)throw claims.error||donations.error;
@@ -30,7 +30,7 @@
     setCount(rows.length,'record');
     renderRows(rows,c=>{
       const post=c.food_posts||{};const donor=String(post.donor_id||'')===String(uid);const role=donor?'Donation':'Claim';
-      const pickup=c.pickup_code?`<span class="history-code">${esc(c.pickup_code)}</span>`:'';
+      const pickup=!donor&&c.pickup_code?`<span class="history-code">${esc(c.pickup_code)}</span>`:'';
       return `<article class="history-card"><div class="history-icon">${icon(donor?'package':'heart')}</div><div class="history-main"><div class="history-title-row"><strong>${esc(post.food_name||'Food post')}</strong><span class="history-badge">${status(c.status)}</span></div><p>${role} · ${esc(String(c.quantity))} ${esc(post.unit||'unit(s)')}</p><small>${esc(date(c.claimed_at))}${post.pickup_location?' · '+esc(post.pickup_location):''}</small></div><div class="history-side">${pickup||`<span class="history-muted">${c.status==='completed'?'Completed':'In progress'}</span>`}</div></article>`;
     },'No donation or claim activity yet.');
   }

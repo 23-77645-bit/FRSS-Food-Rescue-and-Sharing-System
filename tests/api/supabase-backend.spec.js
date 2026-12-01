@@ -5,6 +5,7 @@
 //   SUPABASE_URL / SUPABASE_ANON_KEY  override the values read from js/config.js
 //   QA_EMAIL / QA_PASSWORD            a DISPOSABLE, NON-ADMIN, already-confirmed test account (enables the "authenticated" block)
 //   REQUIRE_BACKEND=1                 fail (instead of skip) when Supabase cannot be reached (use this in CI)
+require('../support/load-test-env.cjs');
 const { test, expect } = require('@playwright/test');
 const fs = require('node:fs');
 const path = require('node:path');

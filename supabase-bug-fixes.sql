@@ -163,6 +163,16 @@ begin
   return new;
 end;
 $$;
+-- Add and backfill per-claim pickup codes for existing installations.
+alter table public.claims add column if not exists pickup_code text;
+create unique index if not exists uq_claim_pickup_code
+  on public.claims(pickup_code)
+  where pickup_code is not null;
+update public.claims
+set pickup_code=upper(substr(encode(gen_random_bytes(4),'hex'),1,6))
+where pickup_code is null
+  and status in ('pending','confirmed','ready_for_pickup','picked_up');
+
 create or replace function public.claim_food(
   p_food_post_id uuid,
   p_quantity numeric
@@ -250,6 +260,9 @@ exception
     raise exception 'You already have an active claim for this food post';
 end;
 $$;
+-- Remove the legacy two-argument overload so RPC calls with defaulted code
+-- arguments resolve consistently after this migration.
+drop function if exists public.update_claim_status(uuid,public.claim_status);
 create or replace function public.update_claim_status(
   p_claim_id uuid,
   p_status public.claim_status,
@@ -347,7 +360,7 @@ begin
     if p_status='confirmed' and v_old_status='pending' then
       perform public.create_notification(v_claim.claimant_id,v_claim.id,'claim_confirmed','Claim accepted','Your claim for '||v_post.food_name||' was accepted by the donor. Your pickup code is '||v_claim.pickup_code||'.');
     elsif p_status='ready_for_pickup' then
-      perform public.create_notification(v_post.donor_id,v_claim.id,'ready_for_pickup','Recipient is ready for pickup','The recipient marked the claim for '||v_post.food_name||' as ready for pickup. Ask for pickup code '||v_claim.pickup_code||' before handing over the food.');
+      perform public.create_notification(v_post.donor_id,v_claim.id,'ready_for_pickup','Recipient is ready for pickup','The recipient marked the claim for '||v_post.food_name||' as ready for pickup. Ask the recipient to show their pickup code before handing over the food.');
     elsif p_status='picked_up' then
       perform public.create_notification(v_claim.claimant_id,v_claim.id,'picked_up','Pickup recorded','Pickup for '||v_post.food_name||' has been recorded by the donor.');
     elsif p_status='completed' then
