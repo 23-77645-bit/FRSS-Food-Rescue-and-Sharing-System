@@ -316,7 +316,11 @@
         <p class="admin-muted claim-request-intro">Review requests from people who want to claim one of your food posts.</p>
         <div class="claim-request-list" id="userClaimRequests"><span class="admin-muted">Loading claim requests…</span></div>
       </section>
-
+      <section class="user-panel pickup-verification-section" aria-labelledby="donorPickupHeading">
+        <div class="user-panel-heading"><div><span class="eyebrow">PICKUP VERIFICATION</span><h2 id="donorPickupHeading">Verify a pickup</h2></div><span class="user-section-tag">Donor action</span></div>
+        <p class="admin-muted">When the recipient arrives, ask them to show their pickup code and enter it here.</p>
+        <div class="pickup-verify-list" id="donorPickupVerifications"><span class="admin-muted">Loading pickups…</span></div>
+      </section>
   
     </div>
 
@@ -909,6 +913,39 @@ async function loadDonorClaimRequests(currentUser, profile){
   }));
 }
 
+async function loadDonorPickupVerifications(currentUser){
+  const list=document.getElementById('donorPickupVerifications');
+  if(!list||!window.sb)return;
+  const {data:claims,error}=await window.sb.from('claims')
+    .select('id,claimant_id,quantity,food_posts!inner(food_name,unit,donor_id)')
+    .eq('food_posts.donor_id',currentUser.id)
+    .in('status',['confirmed','ready_for_pickup'])
+    .order('confirmed_at',{ascending:false});
+  if(error){console.warn('Could not load pickup verifications:',error);list.innerHTML='<span class="admin-muted">Pickup verification is unavailable right now.</span>';return;}
+  if(!claims?.length){list.innerHTML='<span class="admin-muted">No pickups are waiting for code verification.</span>';return;}
+  list.innerHTML=claims.map(c=>{
+    const post=c.food_posts||{};
+    const id=escapeHtml(c.id);
+    const nextStep=c.status==='ready_for_pickup'
+      ? `<form class="pickup-verify-form" data-id="${id}"><label for="donorPickupCode-${id}">Enter the code shown by the recipient</label><div class="pickup-verify-controls"><input id="donorPickupCode-${id}" name="pickupCode" type="text" inputmode="text" autocomplete="one-time-code" maxlength="6" pattern="[A-Fa-f0-9]{6}" placeholder="6-character code" aria-label="Pickup code from recipient" required><button class="btn btn-primary" type="submit">Verify pickup</button></div></form>`
+      : '<p class="pickup-verify-waiting">Waiting for the recipient to tap “I’m on my way”. The code field will appear when they are ready.</p>';
+    return `<article class="pickup-verify-item"><div class="pickup-verify-summary"><strong>${escapeHtml(post.food_name||'Food pickup')}</strong><span>${c.status==='ready_for_pickup'?'Recipient is ready for pickup':'Claim approved · waiting for recipient' } · ${escapeHtml(String(c.quantity))} ${escapeHtml(post.unit||'unit(s)')}</span></div>${nextStep}</article>`;
+  }).join('');
+  list.querySelectorAll('.pickup-verify-form').forEach(form=>form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const input=form.elements.namedItem('pickupCode');
+    const code=input.value.trim().toUpperCase();
+    if(!/^[A-F0-9]{6}$/.test(code)){input.setCustomValidity('Enter the 6-character code shown by the recipient.');input.reportValidity();return;}
+    input.setCustomValidity('');
+    const button=form.querySelector('button[type="submit"]');
+    button.disabled=true;
+    const {error}=await safeRequest(()=>window.sb.rpc('update_claim_status',{p_claim_id:form.dataset.id,p_status:'picked_up',p_pickup_code:code}));
+    if(error){showToast(error.message||'Pickup code could not be verified.');button.disabled=false;return;}
+    showToast('Pickup verified.');
+    await loadDonorPickupVerifications(currentUser);
+  }));
+}
+
 async function loadUserDashboard(currentUser, profile) {
   const uid = currentUser.id;
   window.currentUserId = uid;
@@ -947,6 +984,7 @@ async function loadUserDashboard(currentUser, profile) {
   const snackbarReserved=document.getElementById('snackbarReservedCount'); if(snackbarReserved) snackbarReserved.textContent=reservedPosts.length;
 
   await loadDonorClaimRequests(currentUser,profile);
+  await loadDonorPickupVerifications(currentUser);
   await loadUserNotifications(uid);
   setupNotificationRealtime(uid);
   await loadUserEnhancements(currentUser, profile);
@@ -1278,9 +1316,7 @@ function renderUserActivityHistory(filter='all'){
     const ratedUser=isDonor?c.claimant_id:post.donor_id;
     const alreadyRated=ratings.some(r=>String(r.claim_id)===String(c.id)&&String(r.rated_user_id)===String(ratedUser));
     let actions='';
-    if(c.status==='ready_for_pickup' && isDonor){
-      actions=`<form class="pickup-verify-form" data-id="${escapeHtml(c.id)}"><label for="pickupCode-${escapeHtml(c.id)}">Ask the recipient for their pickup code</label><div class="pickup-verify-controls"><input id="pickupCode-${escapeHtml(c.id)}" name="pickupCode" type="text" inputmode="text" autocomplete="one-time-code" maxlength="6" pattern="[A-Fa-f0-9]{6}" placeholder="6-character code" aria-label="Pickup code from recipient" required><button class="btn btn-primary" type="submit">Verify pickup</button></div></form>`;
-    } else if(c.status==='picked_up' && isDonor){
+    if(c.status==='picked_up' && isDonor){
       actions=`<button class="btn btn-primary complete-claim-btn" data-id="${escapeHtml(c.id)}" type="button">Complete rescue</button>`;
     } else if(c.status==='completed' && !alreadyRated && ratedUser){
       actions=`<button class="btn btn-outline rate-user-btn" data-id="${escapeHtml(c.id)}" data-rated-user="${escapeHtml(ratedUser)}" data-rated-name="${escapeHtml(isDonor?'Recipient':'Donor')}" type="button">Rate ${isDonor?'recipient':'donor'}</button>`;
@@ -1291,18 +1327,6 @@ function renderUserActivityHistory(filter='all'){
     if(['pending','confirmed','ready_for_pickup','picked_up','completed'].includes(c.status)) actions+=`<button class="btn btn-outline report-claim-btn" data-id="${escapeHtml(c.id)}" type="button">Report issue</button>`;
     return `<article class="activity-item"><div class="activity-main"><div class="activity-icon"><i data-feather="${isDonor?'package':'heart'}"></i></div><div><strong>${escapeHtml(post.food_name||'Food post')}</strong><p>${roleText} · ${escapeHtml(String(c.quantity))} ${escapeHtml(post.unit||'unit(s)')} · <span class="admin-badge-pill">${escapeHtml(c.status.replace(/_/g,' '))}</span></p><small>${escapeHtml(formatExpiry(c.claimed_at))}${post.pickup_location?' · '+escapeHtml(post.pickup_location):''}</small></div></div><div class="activity-actions">${actions||`<span class="admin-muted">${c.status==='completed'?'Completed':'In progress'}</span>`}</div></article>`;
   }).join('');
-  list.querySelectorAll('.pickup-verify-form').forEach(form=>form.addEventListener('submit',async event=>{
-    event.preventDefault();
-    const input=form.elements.namedItem('pickupCode');
-    const code=input.value.trim().toUpperCase();
-    if(!/^[A-F0-9]{6}$/.test(code)){input.setCustomValidity('Enter the 6-character code shown by the recipient.');input.reportValidity();return;}
-    input.setCustomValidity('');
-    const button=form.querySelector('button[type="submit"]');
-    button.disabled=true;
-    const {error}=await safeRequest(()=>window.sb.rpc('update_claim_status',{p_claim_id:form.dataset.id,p_status:'picked_up',p_pickup_code:code}));
-    if(error){showToast(error.message||'Pickup code could not be verified.');button.disabled=false;}
-    else {showToast('Pickup verified.');await loadUserActivityHistory(window.currentUserId);await loadUserDashboard(window.currentUser,window.dashboardProfile);}
-  }));
   list.querySelectorAll('.complete-claim-btn').forEach(btn=>btn.addEventListener('click',async()=>{
     btn.disabled=true;
     if(await updateClaimStatus(btn.dataset.id,'completed')){showToast('Rescue completed.');await loadUserActivityHistory(window.currentUserId);await loadUserReputationSummary(window.currentUserId);await loadUserDashboard(window.currentUser,window.dashboardProfile);}
