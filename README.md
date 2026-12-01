@@ -135,3 +135,31 @@ Android Chrome automation on a physical phone is documented step by step in [tes
 See `BUGFIX-NOTES.md` for the corrected issues, database instructions, test results, limitations, and the remaining live checks.
 
 Photo sources are listed in `PHOTO-CREDITS.md`.
+# Playwright browser and backend tests
+
+Install dependencies and the Chromium browser once:
+
+```sh
+npm install
+npx playwright install chromium
+```
+
+Run browser UI tests with a mocked Supabase client (no real account or email activity):
+
+```sh
+npm run test:frontend
+```
+
+Run the API and RLS checks against the Supabase project configured in `js/config.js`:
+
+```sh
+npm run test:backend
+```
+
+Backend tests skip when Supabase cannot be reached. Set `REQUIRE_BACKEND=1` to make that a failure. To enable the authenticated checks, set `QA_EMAIL` and `QA_PASSWORD` to a disposable, confirmed, non-admin account. The suite checks its own profile and role permissions and should only be run against a test account. `SUPABASE_URL` and `SUPABASE_ANON_KEY` can override the project values. Use `LIVE=1` only when intentionally running browser tests against real Supabase instead of the default mock.
+
+Run both desktop and mobile Chromium browser projects with:
+
+```sh
+npm run test:playwright
+```

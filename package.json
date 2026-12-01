@@ -5,12 +5,16 @@
     "test:mobile": "node --test --test-concurrency=1 tests/mobile/smoke.test.mjs",
     "test:mobile:parallel": "node tests/mobile/run-parallel.mjs",
     "test:mobile:cases": "node tests/mobile/run-cases.mjs",
-    "test:mobile:cases:list": "node tests/mobile/run-cases.mjs --collect-only -q"
+    "test:mobile:cases:list": "node tests/mobile/run-cases.mjs --collect-only -q",
+    "test:frontend": "playwright test --project=chromium tests/e2e",
+    "test:backend": "playwright test --project=chromium tests/api",
+    "test:playwright": "playwright test"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "appium": "3.9.0",
     "appium-uiautomator2-driver": "8.7.3",
     "webdriverio": "10.1.0"
